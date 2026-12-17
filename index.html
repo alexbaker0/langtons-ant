@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Langton's ant: two rules, one ant, and a highway that appears after 10,000 steps of chaos. Many-colour rules, obstacles and multiple ants.">
+<title>Langton's Ant</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;700;800&display=swap">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='6' fill='%23070b14'/%3E%3Cg fill='%23e8ecf5'%3E%3Crect x='6' y='6' width='6' height='6'/%3E%3Crect x='12' y='12' width='6' height='6'/%3E%3Crect x='18' y='18' width='6' height='6'/%3E%3C/g%3E%3Ccircle cx='27' cy='27' r='4' fill='%23ff7a59'/%3E%3C/svg%3E">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b0f17);--ink:light-dark(#131722,#e7eaf1);--mut:light-dark(#5b6375,#9aa3b5);--line:light-dark(#dfe3ea,#232a3a);--card:light-dark(#f7f8fa,#121827);--acc:light-dark(#1f5fd1,#6aa0ff);--ant:#ff7a59;--night:#070b14}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(16px,3vw,32px) max(3vw,14px);max-width:1280px;margin:0 auto}
+h1{font-size:clamp(30px,4.2vw,44px);line-height:1.05;margin:0 0 6px;font-weight:800;letter-spacing:-.01em}
+.sub{margin:0;color:var(--mut);max-width:75ch}
+h2{font-size:21px;margin:0 0 8px;line-height:1.2}
+h3{font-size:16px;margin:0 0 6px}
+button,select,input[type=text]{font:500 14px Archivo,sans-serif;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;min-height:40px;padding:0 12px}
+button{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+button:hover{border-color:var(--acc)}
+button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+input[type=text]{font-family:ui-monospace,Menlo,monospace;letter-spacing:.06em;text-transform:uppercase;width:12em}
+input[type=range]{accent-color:var(--acc)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px}
+.sep{width:1px;align-self:stretch;background:var(--line);margin:2px 4px}
+.lbl{font-size:13px;color:var(--mut)}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px;align-items:start}
+@media (max-width:900px){.layout{grid-template-columns:minmax(0,1fr)}}
+.view{position:relative;height:clamp(360px,66vh,780px);background:var(--night);border-radius:14px;overflow:hidden}
+.view canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+.view.pan canvas{cursor:grab}
+.ov{position:absolute;color:#e8ecf5;font-size:13px;pointer-events:none;background:#0d1424b8;padding:4px 10px;border-radius:8px;font-variant-numeric:tabular-nums}
+.hint{left:10px;bottom:10px}
+.zoomv{right:10px;bottom:10px}
+.side{display:flex;flex-direction:column;gap:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stat .k{font-size:12px;color:var(--mut)}
+.stat .v{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.2}
+#phase{font-size:16px}
+.chart{width:100%;height:150px;display:block}
+.legend{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chip{display:inline-flex;align-items:center;gap:5px;font:500 12px ui-monospace,monospace;padding:2px 7px;border-radius:6px;background:var(--bg);border:1px solid var(--line)}
+.sw{width:11px;height:11px;border-radius:3px;border:1px solid #ffffff33}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.check{display:flex;gap:8px;align-items:flex-start;margin-top:6px}.check input{margin-top:3px}
+.err{color:#e5484d;font-size:13px;min-height:1em}
+.prose{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.prose p,.prose li{color:var(--mut);margin:0 0 8px}
+.prose ul{padding-left:18px;margin:0}
+code{font-family:ui-monospace,Menlo,monospace;font-size:.92em}
+a{color:var(--acc)}
+.speedwrap{display:flex;align-items:center;gap:8px}
+#speed{width:150px}
+#spf{font-size:13px;color:var(--mut);min-width:9ch;font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<header class="band">
+<h1>Langton's Ant</h1>
+<p class="sub">One ant, two rules, an infinite grid. It wanders in apparent chaos for about 10,000 steps, then suddenly starts building a straight road and never stops. Nobody has proved it always will.</p>
+</header>
+
+<main class="band" style="padding-top:0">
+<div class="tools" role="toolbar" aria-label="Simulation controls">
+  <button id="play" aria-pressed="false">Play</button>
+  <button id="step">Step</button>
+  <button id="jump">+10,000 steps</button>
+  <button id="reset">Reset</button>
+  <span class="sep"></span>
+  <span class="speedwrap"><span class="lbl">Speed</span><input id="speed" type="range" min="0" max="100" step="1" value="40" aria-label="Steps per frame"><span id="spf"></span></span>
+  <span class="sep"></span>
+  <span class="lbl">Click tool</span>
+  <button class="tool" data-tool="pan" aria-pressed="false">Pan and zoom</button>
+  <button class="tool" data-tool="paint" aria-pressed="true">Paint cells</button>
+  <button class="tool" data-tool="erase" aria-pressed="false">Erase</button>
+  <button class="tool" data-tool="ant" aria-pressed="false">Add ant</button>
+</div>
+
+<div class="layout">
+  <div>
+    <div class="view" id="view">
+      <canvas id="cv" aria-label="The grid. Click to paint cells, add ants, or drag to pan depending on the selected tool."></canvas>
+      <div class="ov hint" id="hint">Press Play, or Space</div>
+      <div class="ov zoomv" id="zoomv"></div>
+    </div>
+  </div>
+
+  <aside class="side">
+    <div class="card">
+      <div class="stats">
+        <div class="stat"><div class="k">Steps</div><div class="v" id="steps">0</div></div>
+        <div class="stat"><div class="k">Coloured cells</div><div class="v" id="cells">0</div></div>
+        <div class="stat" style="grid-column:1/-1"><div class="k">What the first ant is doing</div><div class="v" id="phase">Waiting to start</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Distance from start</h3>
+      <canvas class="chart" id="chart" aria-label="Chart of the first ant's distance from its start against steps"></canvas>
+      <div class="lbl">Grows roughly like a random walk during the chaos, then in a straight line once the highway starts.</div>
+    </div>
+
+    <div class="card">
+      <h3>Rule</h3>
+      <div class="row" style="margin-bottom:6px">
+        <input type="text" id="rule" value="RL" maxlength="16" aria-label="Rule string" spellcheck="false">
+        <button id="applyRule">Apply</button>
+      </div>
+      <select id="preset" aria-label="Rule presets" style="width:100%">
+        <option value="RL">RL: the classic ant</option>
+        <option value="LLRR">LLRR: grows symmetrically</option>
+        <option value="LRRRRRLLR">LRRRRRLLR: fills a square</option>
+        <option value="LLRRRLRLRLLR">LLRRRLRLRLLR: convoluted highway</option>
+        <option value="RRLLLRLLLRRR">RRLLLRLLLRRR: grows a triangle</option>
+        <option value="RLR">RLR: chaotic for a long time</option>
+        <option value="LRRL">LRRL: symmetric blob</option>
+      </select>
+      <div class="err" id="ruleErr"></div>
+      <div class="lbl">One letter per colour. On a cell of colour <i>k</i>, turn by letter <i>k</i> (R right, L left, N none, U about-turn), move the cell on to the next colour, then step forward.</div>
+      <div class="legend" id="legend"></div>
+    </div>
+
+    <div class="card">
+      <h3>Starting grid</h3>
+      <div class="row">
+        <select id="start" aria-label="Starting grid">
+          <option value="blank">Blank</option>
+          <option value="noise">Random 40×40 patch</option>
+          <option value="sparse">Scattered obstacles</option>
+          <option value="block">Solid 12×12 block</option>
+        </select>
+        <select id="nants" aria-label="Number of ants">
+          <option value="1">1 ant</option>
+          <option value="2">2 ants</option>
+          <option value="3">3 ants</option>
+          <option value="4">4 ants</option>
+        </select>
+      </div>
+      <label class="check" style="margin-top:10px"><input type="checkbox" id="autofit" checked> <span class="lbl">Keep the whole pattern in view</span></label>
+      <label class="check"><input type="checkbox" id="wrap" checked> <span class="lbl">Wrap at the edges (a 1024 × 1024 torus)</span></label>
+    </div>
+  </aside>
+</div>
+</main>
+
+<section class="band prose" aria-label="About Langton's ant">
+  <div>
+    <h2>The rules</h2>
+    <p>Every square starts white. On a white square the ant turns 90° right, flips the square to black and steps forward. On a black square it turns 90° left, flips it to white and steps forward. That is the whole program. The ant has no memory; everything it "knows" is written in the squares it has flipped.</p>
+    <p>Chris Langton came up with it in 1986 while studying artificial life.</p>
+  </div>
+  <div>
+    <h2>Three phases</h2>
+    <ul>
+      <li><b>Order</b>, for a few hundred steps: small, often symmetric patterns.</li>
+      <li><b>Chaos</b>, until roughly step 10,000: an irregular blob with no visible structure.</li>
+      <li><b>Highway</b>: the ant locks into a 104-step cycle that moves it two squares diagonally each time, and builds a straight road forever.</li>
+    </ul>
+    <p>Nothing in the rules mentions a road, a 104-step cycle or a 10,000-step delay.</p>
+  </div>
+  <div>
+    <h2>What's proved, and what isn't</h2>
+    <ul>
+      <li><b>Proved</b> (the Cohen–Kong theorem): whatever the starting grid, the ant's path is unbounded. It can never stay trapped in a finite region.</li>
+      <li><b>Unproved</b>: that from any finite starting pattern it eventually builds a highway. Every experiment says yes; nobody has a proof.</li>
+      <li>The rules are <b>reversible</b>: from the ant's position and heading you can always run it backwards.</li>
+      <li>The ant is <b>computationally universal</b> (Gajardo, Moreira and Goles, 2002), so in general its long-run behaviour is undecidable. That is why the highway conjecture is so hard.</li>
+    </ul>
+  </div>
+  <div>
+    <h2>Many-colour ants</h2>
+    <p>Give each colour its own turn and cycle through them, and the single ant becomes a family. <code>RL</code> is the original. Rules built entirely from pairs of equal letters, such as <code>LLRR</code>, are known to grow symmetric patterns. Others fill squares or triangles, or build highways of their own with different periods.</p>
+  </div>
+  <div>
+    <h2>A Michael Levin lens</h2>
+    <p>Levin's experiments with <a href="/Self-sorting-cells/">self-sorting cells</a> ask whether very simple deterministic systems pursue outcomes nobody coded, and whether they still get there when you put obstacles in the way. The highway is a good candidate: it is reached from almost any start and isn't written anywhere in the rules.</p>
+  </div>
+  <div>
+    <h2>Try this</h2>
+    <ul>
+      <li>Run the classic ant to about 11,000 steps and watch the phase readout change to Highway.</li>
+      <li>Choose <i>Scattered obstacles</i> or <i>Random patch</i>. The chaos lasts a different time, but a highway usually appears anyway.</li>
+      <li>Once a highway is running, paint a few cells in its path. It breaks down into chaos, then usually rebuilds itself.</li>
+      <li>With wrapping on, the highway eventually comes round the torus and crashes into its own old blob.</li>
+      <li>Put two ants close together, or try <code>LLRR</code> with several ants.</li>
+    </ul>
+  </div>
+</section>
+
+<script>
+(() => {
+const N = 1024, MASK = N - 1;
+const DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0];
+const COLORS = ['#070b14','#e8ecf5','#f2c94c','#4fb3ff','#ff6b8b','#7ee0a1','#c792ea','#ff9f43','#2dd4bf','#a3e635','#f472b6','#94a3b8','#fde68a','#60a5fa','#fb7185','#34d399'];
+const ANTCOL = ['#ff7a59','#22d3ee','#facc15','#a78bfa'];
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const view = document.getElementById('view');
+const off = document.createElement('canvas'); off.width = N; off.height = N;
+const octx = off.getContext('2d');
+const img = octx.createImageData(N, N);
+const px = new Uint32Array(img.data.buffer);
+const grid = new Uint8Array(N * N);
+let pal32 = [];
+
+let rule = [1, 3], ruleStr = 'RL';
+let ants = [], steps = 0, coloured = 0;
+let running = false, spf = 1;
+let tool = 'paint';
+let wrap = true, autofit = true;
+let bb = {x0: N, y0: N, x1: -1, y1: -1}, bbFull = false;
+let dirty = {x0: N, y0: N, x1: -1, y1: -1};
+let cam = {cx: N / 2, cy: N / 2, s: 8};
+let halted = '';
+
+const MV = 4096; let mv = new Uint8Array(MV), mvN = 0;
+let highway = null, lastCheck = 0;
+let dist = [], distEvery = 16, hwStartStep = null;
+
+function hex32(h) { const r = parseInt(h.slice(1, 3), 16), g = parseInt(h.slice(3, 5), 16), b = parseInt(h.slice(5, 7), 16); return (255 << 24 | b << 16 | g << 8 | r) >>> 0; }
+function buildPalette() { pal32 = COLORS.map(hex32); }
+
+function parseRule(s) {
+  s = s.toUpperCase().replace(/[^LRNU]/g, '');
+  if (s.length < 2) return null;
+  return {str: s, turns: [...s].map(c => ({R: 1, L: 3, N: 0, U: 2})[c])};
+}
+
+function markDirty(x, y) {
+  if (x < dirty.x0) dirty.x0 = x; if (x > dirty.x1) dirty.x1 = x;
+  if (y < dirty.y0) dirty.y0 = y; if (y > dirty.y1) dirty.y1 = y;
+  if (x < bb.x0) bb.x0 = x; if (x > bb.x1) bb.x1 = x;
+  if (y < bb.y0) bb.y0 = y; if (y > bb.y1) bb.y1 = y;
+}
+
+function setCell(x, y, v) {
+  const k = y * N + x, old = grid[k];
+  if (old === v) return;
+  if (old === 0) coloured++; else if (v === 0) coloured--;
+  grid[k] = v; px[k] = pal32[v]; markDirty(x, y);
+}
+
+function placeAnts(n) {
+  ants = [];
+  const c = N / 2;
+  const spots = [[c, c, 0], [c + 6, c + 3, 2], [c - 5, c + 7, 1], [c + 2, c - 8, 3]];
+  for (let i = 0; i < n; i++) {
+    const [x, y, d] = spots[i];
+    ants.push({x, y, d, ux: x, uy: y, sx: x, sy: y});
+    markDirty(x, y);
+  }
+}
+
+function reset() {
+  running = false; halted = '';
+  grid.fill(0); px.fill(pal32[0]); coloured = 0; steps = 0;
+  bb = {x0: N, y0: N, x1: -1, y1: -1}; bbFull = false;
+  dirty = {x0: 0, y0: 0, x1: N - 1, y1: N - 1};
+  mvN = 0; highway = null; lastCheck = 0; dist = [0]; distEvery = 16; hwStartStep = null;
+  const start = document.getElementById('start').value, c = N / 2;
+  const top = rule.length - 1;
+  if (start === 'noise') { for (let y = c - 20; y < c + 20; y++) for (let x = c - 20; x < c + 20; x++) if (Math.random() < .5) setCell(x, y, 1 + Math.floor(Math.random() * top)); }
+  if (start === 'sparse') { for (let i = 0; i < 260; i++) setCell(c - 60 + Math.floor(Math.random() * 120), c - 60 + Math.floor(Math.random() * 120), 1); }
+  if (start === 'block') { for (let y = c - 4; y < c + 8; y++) for (let x = c - 8; x < c + 4; x++) setCell(x, y, 1); }
+  placeAnts(+document.getElementById('nants').value);
+  if (start === 'blank') { cam = {cx: c + .5, cy: c + .5, s: 10}; }
+  syncPlay(); flush(); updateStats(true); drawChart();
+}
+
+function stepOnce() {
+  const m = rule.length;
+  for (let i = 0; i < ants.length; i++) {
+    const a = ants[i];
+    const k = a.y * N + a.x, s = grid[k];
+    a.d = (a.d + rule[s]) & 3;
+    const ns = s + 1 === m ? 0 : s + 1;
+    if (s === 0) coloured++; else if (ns === 0) coloured--;
+    grid[k] = ns; px[k] = pal32[ns];
+    const x = a.x, y = a.y;
+    if (x < dirty.x0) dirty.x0 = x; if (x > dirty.x1) dirty.x1 = x;
+    if (y < dirty.y0) dirty.y0 = y; if (y > dirty.y1) dirty.y1 = y;
+    if (x < bb.x0) bb.x0 = x; if (x > bb.x1) bb.x1 = x;
+    if (y < bb.y0) bb.y0 = y; if (y > bb.y1) bb.y1 = y;
+    let nx = x + DX[a.d], ny = y + DY[a.d];
+    if (nx < 0 || ny < 0 || nx >= N || ny >= N) {
+      if (!wrap) { halted = i === 0 ? 'The ant reached the edge of the grid' : 'An ant reached the edge of the grid'; return false; }
+      nx &= MASK; ny &= MASK; bbFull = true;
+    }
+    a.x = nx; a.y = ny; a.ux += DX[a.d]; a.uy += DY[a.d];
+    if (i === 0) { mv[mvN & (MV - 1)] = a.d; mvN++; }
+  }
+  steps++;
+  if (steps % distEvery === 0) {
+    const a = ants[0];
+    dist.push(Math.hypot(a.ux - a.sx, a.uy - a.sy));
+    if (dist.length > 1600) { dist = dist.filter((_, i) => i % 2 === 0); distEvery *= 2; }
+  }
+  return true;
+}
+
+function checkHighway() {
+  if (mvN < 600) return;
+  const L = mvN, maxP = Math.min(1000, Math.floor((Math.min(L, MV) - 1) / 3));
+  let found = null;
+  for (let p = 1; p <= maxP && !found; p++) {
+    let ok = true;
+    for (let i = 0; i < 2 * p; i++) {
+      if (mv[(L - 1 - i) & (MV - 1)] !== mv[(L - 1 - i - p) & (MV - 1)]) { ok = false; break; }
+    }
+    if (ok) {
+      let dx = 0, dy = 0;
+      for (let i = 0; i < p; i++) { const d = mv[(L - 1 - i) & (MV - 1)]; dx += DX[d]; dy += DY[d]; }
+      if (dx || dy) found = {p, dx, dy};
+    }
+  }
+  if (found && !highway) hwStartStep = steps;
+  if (!found) hwStartStep = null;
+  highway = found;
+}
+
+function run(n) {
+  for (let i = 0; i < n; i++) {
+    if (!stepOnce()) { running = false; syncPlay(); break; }
+    if (steps - lastCheck >= 128) { lastCheck = steps; checkHighway(); }
+  }
+}
+
+function flush() {
+  if (dirty.x1 >= dirty.x0) {
+    octx.putImageData(img, 0, 0, dirty.x0, dirty.y0, dirty.x1 - dirty.x0 + 1, dirty.y1 - dirty.y0 + 1);
+  }
+  dirty = {x0: N, y0: N, x1: -1, y1: -1};
+}
+
+function resize() {
+  const r = view.getBoundingClientRect(), d = devicePixelRatio || 1;
+  cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d);
+}
+
+function fitCamera() {
+  let x0, y0, x1, y1;
+  if (bbFull) { x0 = 0; y0 = 0; x1 = N; y1 = N; }
+  else {
+    x0 = bb.x0; y0 = bb.y0; x1 = bb.x1 + 1; y1 = bb.y1 + 1;
+    for (const a of ants) { x0 = Math.min(x0, a.x); y0 = Math.min(y0, a.y); x1 = Math.max(x1, a.x + 1); y1 = Math.max(y1, a.y + 1); }
+    if (x1 <= x0) return;
+  }
+  const w = Math.max(24, (x1 - x0) * 1.25), h = Math.max(24, (y1 - y0) * 1.25);
+  const target = Math.min(cv.width / w, cv.height / h, 24);
+  const tcx = (x0 + x1) / 2, tcy = (y0 + y1) / 2;
+  cam.s += (target - cam.s) * 0.15; cam.cx += (tcx - cam.cx) * 0.15; cam.cy += (tcy - cam.cy) * 0.15;
+}
+
+function draw() {
+  if (autofit) fitCamera();
+  ctx.fillStyle = COLORS[0]; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.imageSmoothingEnabled = false;
+  const vw = cv.width / cam.s, vh = cv.height / cam.s;
+  const sx = cam.cx - vw / 2, sy = cam.cy - vh / 2;
+  const cx0 = Math.max(0, sx), cy0 = Math.max(0, sy), cx1 = Math.min(N, sx + vw), cy1 = Math.min(N, sy + vh);
+  if (cx1 > cx0 && cy1 > cy0) {
+    ctx.drawImage(off, cx0, cy0, cx1 - cx0, cy1 - cy0, (cx0 - sx) * cam.s, (cy0 - sy) * cam.s, (cx1 - cx0) * cam.s, (cy1 - cy0) * cam.s);
+  }
+  if (cam.s >= 14) {
+    ctx.strokeStyle = 'rgba(255,255,255,.06)'; ctx.lineWidth = 1; ctx.beginPath();
+    for (let x = Math.ceil(sx); x < sx + vw; x++) { const X = Math.round((x - sx) * cam.s) + .5; ctx.moveTo(X, 0); ctx.lineTo(X, cv.height); }
+    for (let y = Math.ceil(sy); y < sy + vh; y++) { const Y = Math.round((y - sy) * cam.s) + .5; ctx.moveTo(0, Y); ctx.lineTo(cv.width, Y); }
+    ctx.stroke();
+  }
+  ants.forEach((a, i) => {
+    const X = (a.x + .5 - sx) * cam.s, Y = (a.y + .5 - sy) * cam.s;
+    const r = Math.max(4 * (devicePixelRatio || 1), cam.s * .55);
+    ctx.save(); ctx.translate(X, Y); ctx.rotate(a.d * Math.PI / 2);
+    ctx.fillStyle = ANTCOL[i % ANTCOL.length];
+    ctx.beginPath(); ctx.moveTo(0, -r); ctx.lineTo(r * .75, r * .7); ctx.lineTo(0, r * .35); ctx.lineTo(-r * .75, r * .7); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  });
+  document.getElementById('zoomv').textContent = cam.s >= 1 ? `${cam.s.toFixed(1)} px per cell` : `${(1 / cam.s).toFixed(1)} cells per px`;
+}
+
+const fmt = n => n.toLocaleString('en-GB');
+let lastStat = 0;
+function updateStats(force) {
+  const now = performance.now();
+  if (!force && now - lastStat < 120) return;
+  lastStat = now;
+  document.getElementById('steps').textContent = fmt(steps);
+  document.getElementById('cells').textContent = fmt(coloured);
+  let ph;
+  if (halted) ph = halted;
+  else if (steps === 0) ph = 'Waiting to start';
+  else if (highway) {
+    const sx = Math.sign(highway.dx), sy = Math.sign(highway.dy);
+    const arrow = {'-1,-1': '↖', '0,-1': '↑', '1,-1': '↗', '-1,0': '←', '1,0': '→', '-1,1': '↙', '0,1': '↓', '1,1': '↘'}[sx + ',' + sy];
+    const per = Math.abs(highway.dx) === Math.abs(highway.dy) ? `${Math.abs(highway.dx)} diagonally` : `${Math.abs(highway.dx)} across, ${Math.abs(highway.dy)} down`;
+    ph = `Highway ${arrow}: repeats every ${highway.p} steps, moving ${per}`;
+  } else ph = steps < 500 && ruleStr === 'RL' && ants.length === 1 && document.getElementById('start').value === 'blank' ? 'Simple patterns' : 'No repeating pattern (chaos)';
+  document.getElementById('phase').textContent = ph;
+  document.getElementById('hint').textContent = running ? 'Space to pause' : (steps ? 'Paused. Space to run' : 'Press Play, or Space');
+  drawChart();
+}
+
+const ch = document.getElementById('chart'), cctx = ch.getContext('2d');
+function drawChart() {
+  const d = devicePixelRatio || 1, r = ch.getBoundingClientRect();
+  if (ch.width !== Math.round(r.width * d)) { ch.width = Math.round(r.width * d); ch.height = Math.round(r.height * d); }
+  const W = ch.width, H = ch.height, padL = 40 * d, padB = 18 * d, padT = 6 * d, padR = 6 * d;
+  const cs = getComputedStyle(document.body);
+  const ink = cs.color, mut = getComputedStyle(document.querySelector('.lbl')).color;
+  cctx.clearRect(0, 0, W, H);
+  const maxD = Math.max(10, ...dist), maxS = Math.max(1, (dist.length - 1) * distEvery);
+  cctx.font = `${11 * d}px Archivo, sans-serif`; cctx.fillStyle = mut; cctx.strokeStyle = mut; cctx.globalAlpha = .5;
+  cctx.beginPath(); cctx.moveTo(padL, padT); cctx.lineTo(padL, H - padB); cctx.lineTo(W - padR, H - padB); cctx.stroke();
+  cctx.globalAlpha = 1;
+  cctx.textAlign = 'right'; cctx.textBaseline = 'middle';
+  cctx.fillText(Math.round(maxD), padL - 4 * d, padT + 5 * d); cctx.fillText('0', padL - 4 * d, H - padB);
+  cctx.textAlign = 'right'; cctx.textBaseline = 'top';
+  cctx.fillText(fmt(maxS) + ' steps', W - padR, H - padB + 3 * d);
+  const X = s => padL + (W - padL - padR) * s / maxS, Y = v => H - padB - (H - padB - padT) * v / maxD;
+  if (hwStartStep !== null && hwStartStep <= maxS) {
+    cctx.fillStyle = 'rgba(255,122,89,.14)'; cctx.fillRect(X(hwStartStep), padT, W - padR - X(hwStartStep), H - padB - padT);
+  }
+  cctx.strokeStyle = ANTCOL[0]; cctx.lineWidth = 1.6 * d; cctx.beginPath();
+  dist.forEach((v, i) => { const x = X(i * distEvery), y = Y(v); i ? cctx.lineTo(x, y) : cctx.moveTo(x, y); });
+  cctx.stroke();
+}
+
+function legend() {
+  const el = document.getElementById('legend'); el.innerHTML = '';
+  [...ruleStr].forEach((c, i) => {
+    const s = document.createElement('span'); s.className = 'chip';
+    s.innerHTML = `<span class="sw" style="background:${COLORS[i]}"></span>${c}`;
+    el.appendChild(s);
+  });
+}
+
+function setRule(s) {
+  const r = parseRule(s), err = document.getElementById('ruleErr');
+  if (!r) { err.textContent = 'Use at least two letters from L, R, N and U.'; return false; }
+  err.textContent = '';
+  rule = r.turns; ruleStr = r.str;
+  document.getElementById('rule').value = r.str;
+  const opt = [...document.getElementById('preset').options].find(o => o.value === r.str);
+  document.getElementById('preset').value = opt ? r.str : '';
+  legend(); reset(); return true;
+}
+
+function syncPlay() {
+  const b = document.getElementById('play');
+  b.textContent = running ? 'Pause' : 'Play'; b.setAttribute('aria-pressed', running);
+}
+
+function setSpeed() {
+  const v = +document.getElementById('speed').value;
+  spf = Math.max(1, Math.round(Math.pow(10, v / 100 * 5)));
+  document.getElementById('spf').textContent = fmt(spf) + ' / frame';
+}
+
+function loop() {
+  if (running) run(spf);
+  flush(); draw(); updateStats(false);
+  requestAnimationFrame(loop);
+}
+
+function cellAt(e) {
+  const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1;
+  const X = (e.clientX - r.left) * d, Y = (e.clientY - r.top) * d;
+  return [Math.floor(cam.cx + (X - cv.width / 2) / cam.s), Math.floor(cam.cy + (Y - cv.height / 2) / cam.s)];
+}
+let drag = null;
+cv.addEventListener('pointerdown', e => {
+  cv.setPointerCapture(e.pointerId);
+  const [x, y] = cellAt(e);
+  if (tool === 'pan') { drag = {x: e.clientX, y: e.clientY, cx: cam.cx, cy: cam.cy}; setAutofit(false); return; }
+  if (x < 0 || y < 0 || x >= N || y >= N) return;
+  if (tool === 'ant') {
+    if (ants.length < 8) ants.push({x, y, d: 0, ux: x, uy: y, sx: x, sy: y});
+    markDirty(x, y); return;
+  }
+  drag = {paint: true};
+  setCell(x, y, tool === 'paint' ? 1 : 0);
+});
+cv.addEventListener('pointermove', e => {
+  if (!drag) return;
+  if (drag.paint) { const [x, y] = cellAt(e); if (x >= 0 && y >= 0 && x < N && y < N) setCell(x, y, tool === 'paint' ? 1 : 0); return; }
+  const d = devicePixelRatio || 1;
+  cam.cx = drag.cx - (e.clientX - drag.x) * d / cam.s; cam.cy = drag.cy - (e.clientY - drag.y) * d / cam.s;
+});
+cv.addEventListener('pointerup', () => drag = null);
+cv.addEventListener('pointercancel', () => drag = null);
+cv.addEventListener('wheel', e => {
+  e.preventDefault(); setAutofit(false);
+  const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1;
+  const X = (e.clientX - r.left) * d, Y = (e.clientY - r.top) * d;
+  const wx = cam.cx + (X - cv.width / 2) / cam.s, wy = cam.cy + (Y - cv.height / 2) / cam.s;
+  cam.s = Math.min(60, Math.max(0.2, cam.s * Math.exp(-e.deltaY * 0.0015)));
+  cam.cx = wx - (X - cv.width / 2) / cam.s; cam.cy = wy - (Y - cv.height / 2) / cam.s;
+}, {passive: false});
+
+function setAutofit(v) { autofit = v; document.getElementById('autofit').checked = v; }
+
+document.getElementById('play').onclick = () => { if (halted) return; running = !running; syncPlay(); };
+document.getElementById('step').onclick = () => { running = false; syncPlay(); run(1); updateStats(true); };
+document.getElementById('jump').onclick = () => { run(10000); updateStats(true); };
+document.getElementById('reset').onclick = reset;
+document.getElementById('speed').oninput = setSpeed;
+document.getElementById('applyRule').onclick = () => setRule(document.getElementById('rule').value);
+document.getElementById('rule').addEventListener('keydown', e => { if (e.key === 'Enter') setRule(e.target.value); });
+document.getElementById('preset').onchange = e => { if (e.target.value) setRule(e.target.value); };
+document.getElementById('start').onchange = reset;
+document.getElementById('nants').onchange = reset;
+document.getElementById('autofit').onchange = e => autofit = e.target.checked;
+document.getElementById('wrap').onchange = e => { wrap = e.target.checked; if (!wrap && bbFull) reset(); };
+document.querySelectorAll('.tool').forEach(b => b.onclick = () => {
+  tool = b.dataset.tool;
+  document.querySelectorAll('.tool').forEach(o => o.setAttribute('aria-pressed', o === b));
+  view.classList.toggle('pan', tool === 'pan');
+});
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input[type=text],select')) return;
+  if (e.code === 'Space') { e.preventDefault(); document.getElementById('play').click(); }
+  else if (e.key === 's' || e.key === 'S') document.getElementById('step').click();
+});
+new ResizeObserver(() => { resize(); drawChart(); }).observe(view);
+
+buildPalette(); resize(); setSpeed(); legend(); reset();
+window.__ant = {get steps() { return steps; }, get highway() { return highway; }, run, get coloured() { return coloured; }};
+loop();
+})();
+</script>
+</body>
+</html>
